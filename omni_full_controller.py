@@ -2,6 +2,7 @@ import math
 import time
 import serial
 import constants as const
+import communication as comm
 
 # Teensyとのシリアル通信を確立
 try:
@@ -37,39 +38,18 @@ def send_motion(vx, vy, omega):
   try:
     ser.write(command.encode("utf-8"))
     time.sleep(0.02)
-    read_serial_response()
+    comm.read_serial_response()
   except (serial.SerialException, OSError) as e:
     print(f"\n[警告] 通信が切断されました: {e}")
     print("再接続を試みています...")
-    reconnect_serial()
-
-
-#--- Teensyからエンコーダ値を取得する関数 ---
-def get_encoders():
-  global ser
-  try:
-    ser.write(b"ENC\n")
-    time.sleep(0.02)
-    start_time = time.time()
-    while time.time() - start_time < 0.2:
-      if ser.in_waiting > 0:
-        line = ser.readline().decode("utf-8").strip()
-        if line.startswith("ENC_DATA:"):
-          parts = line.replace("ENC_DATA:", "").split(",")
-          if len(parts) == 3:
-            return int(parts[0]), int(parts[1]), int(parts[2])
-      time.sleep(0.01)
-  except (serial.SerialException, OSError):
-    print("\n[警告] エンコーダ取得時に通信エラーが発生しました。")
-    reconnect_serial()
-  return None
+    comm.reconnect_serial()
 
 
 #--- 相対位置制御で直進する関数 ---
 def move_straight_relative(target_distance_m, speed=1):
     target_pulses = int(target_distance_m / const.DIST_PER_PULSE)
     
-    encs_start = get_encoders()
+    encs_start = comm.get_encoders()
     if not encs_start:
         print("  [エラー] スタート時のエンコーダ取得に失敗しました。")
         return
@@ -81,7 +61,7 @@ def move_straight_relative(target_distance_m, speed=1):
     print(f"-> 相対移動開始: {target_distance_m} m (目標パルス差: {target_pulses})")
     
     while True:
-        encs_current = get_encoders()
+        encs_current = comm.get_encoders()
         if not encs_current:
             continue
             
@@ -126,33 +106,6 @@ def move_straight_relative(target_distance_m, speed=1):
     print("  [完了] 停止しました。")
 
 
-#--- Teensyとのシリアル通信が切断された場合の再接続処理 ---
-def reconnect_serial():
-  global ser
-  try:
-    ser.close()
-  except:
-    pass
-
-  while True:
-    try:
-      time.sleep(1)
-      ser = serial.Serial(const.PORT, const.BAUD_RATE, timeout=0.1)
-      time.sleep(2)  # Teensyの再起動待ち
-      print("[復旧成功] Teensyとの再接続に成功しました！\n")
-      break
-    except:
-      print(".", end="", flush=True)
-
-
-#--- Teensyからの応答を読み取る関数 ---
-def read_serial_response():
-  while ser.in_waiting > 0:
-    line = ser.readline().decode("utf-8").strip()
-    if line:
-      print(f"    Teensy -> {line}")
-
-
 #--- メインループ ---
 def main():
   try:
@@ -172,7 +125,7 @@ def main():
         break
 
       if user_input == "enc":
-        encs = get_encoders()
+        encs = comm.get_encoders()
         if encs:
           print(f"  [Encoder] M1: {encs[0]} | M2: {encs[1]} | M3: {encs[2]}")
         else:
@@ -234,7 +187,7 @@ def main():
           print("  [エラー] 数値の変換に失敗しました。")
 
       # 操作の直後にエンコーダの値も自動で一回取得して表示してみる
-      encs = get_encoders()
+      encs = comm.get_encoders()
       if encs:
         print(f"  (Enc -> M1:{encs[0]}, M2:{encs[1]}, M3:{encs[2]})")
 
