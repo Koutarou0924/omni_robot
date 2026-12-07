@@ -11,3 +11,6 @@ DIST_PER_PULSE = (2.0 * math.pi * WHEEL_RADIUS) / PPR # 1パルスあたりの�
 WHEEL_ANGLES = [math.radians(90), math.radians(210), math.radians(330)]
 ROBOT_RADIUS = 0.3  # 機体サイズの係数(ロボット半径を参考に調整)
 SCALE = 100.0  # PWMスケール（床の状況に合わせて調整）
+
+SIMULATION_MODE = False  # 実機が見つからない場合はTrueに設定
+sim_encoders = [0, 0, 0]  # シミュレーションモード用のエンコーダ値

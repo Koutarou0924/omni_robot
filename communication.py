@@ -4,6 +4,10 @@ import constants as const
 
 #--- Teensyからエンコーダ値を取得する関数 ---
 def get_encoders():
+  if const.SIMULATION_MODE:
+    # シミュレーションモードでは、擬似的なエンコーダ値を返す
+    return const.sim_encoders[0], const.sim_encoders[1], const.sim_encoders[2]
+  
   global ser
   try:
     ser.write(b"ENC\n")

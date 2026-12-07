@@ -21,6 +21,15 @@ def omni_inverse_kinematics(vx, vy, omega):
 
 #--- Teensyに速度指令を送信する関数 ---
 def send_motion(vx, vy, omega):
+  if const.SIMULATION_MODE:
+    # シミュレーションモードでは、エンコーダ値を擬似的に更新する
+    p1, p2, p3 = omni_inverse_kinematics(vx, vy, omega)
+    const.sim_encoders[0] += p1
+    const.sim_encoders[1] += p2
+    const.sim_encoders[2] += p3
+    print(f"  [シミュレーション] vx={vx}, vy={vy}, omega={omega} -> M1:{const.sim_encoders[0]}, M2:{const.sim_encoders[1]}, M3:{const.sim_encoders[2]}")
+    return
+  
   global ser
   p1, p2, p3 = omni_inverse_kinematics(vx, vy, omega)
   command = f"{p1},{p2},{p3}\n"
@@ -94,3 +103,71 @@ def move_straight_relative(target_distance_m, speed=1):
     # 完全に停止する指令を送る
     send_motion(0.0, 0.0, 0.0)
     print("  [完了] 停止しました。")
+
+
+#--- 相対位置制御でその場旋回する関数 ---
+def rotate_relative(target_angle_deg, speed=0.4):
+    """
+    指定した角度（度）だけその場で回転する相対位置制御
+    target_angle_deg: 正なら右回り、負なら左回り
+    """
+    # 【要調整】1度あたりに必要なおおよそのパルス数（実機の大きさやタイヤ配置により変わります）
+    # まずは適当な値（例: 2.0）でテストし、実際に何度回るか測って調整します
+    DEG_TO_PULSE = 2.0 
+    
+    target_pulses = int(abs(target_angle_deg) * DEG_TO_PULSE)
+    is_clockwise = target_angle_deg > 0  # 正なら右回り、負なら左回り
+    
+    encs_start = comm.get_encoders()
+    if not encs_start:
+        print("  [エラー] スタート時のエンコーダ取得に失敗しました。")
+        return
+        
+    start_p1, start_p2, start_p3 = encs_start
+    Kp = 0.0015       # P制御ゲイン
+    MIN_SPEED = 0.18  # 最低速度
+    
+    print(f"-> 旋回開始: {target_angle_deg} 度 (目標パルス差: {target_pulses})")
+    
+    while True:
+        encs_current = comm.get_encoders()
+        if not encs_current:
+            continue
+            
+        current_p1, current_p2, current_p3 = encs_current
+        
+        # 旋回時は3輪すべてが回転するため、それぞれの変化量の平均を「回転の進捗」とする
+        # （※直進のときと同様に、実際のモーターの増減傾向に合わせて符号やabsを調整してください）
+        d1 = abs(current_p1 - start_p1)
+        d2 = abs(current_p2 - start_p2)
+        d3 = abs(current_p3 - start_p3)
+        current_progress = (d1 + d2 + d3) / 3.0
+        
+        error = target_pulses - current_progress
+        
+        # 目標パルスに到達したら終了
+        if abs(error) <= 5:
+            print("  [到達] 目標角度に到達しました。")
+            break
+            
+        v_cmd = error * Kp
+        
+        # 不感帯対策
+        if abs(v_cmd) < MIN_SPEED:
+            if abs(error) > 15:
+                v_cmd = MIN_SPEED
+            else:
+                pass
+                
+        v_cmd = max(min(v_cmd, speed), -speed)
+        
+        # 旋回指令では vx=0, vy=0 にし、omega に回転方向の速度を与える
+        omega_cmd = v_cmd if is_clockwise else -v_cmd
+        
+        # 旋回指令を送信 (vx=0, vy=0, omega)
+        send_motion(0.0, 0.0, omega_cmd)
+        time.sleep(0.03)
+        
+    # 停止指令
+    send_motion(0.0, 0.0, 0.0)
+    print("  [完了] 旋回を停止しました。")

@@ -4,6 +4,7 @@ import constants as const
 import communication as comm
 import drive
 
+
 # Teensyとのシリアル通信を確立
 try:
   ser = serial.Serial(const.PORT, const.BAUD_RATE, timeout=0.1)
@@ -11,6 +12,8 @@ try:
   print(f"Connected to Teensy on {const.PORT}")
 except Exception as e:
   print(f"Failed to connect: {e}")
+  print("--> 実機が見つからないため、【シミュレーションモード】で起動します。")
+  const.SIMULATION_MODE = True
   exit()
 
 
@@ -52,6 +55,17 @@ def main():
           drive.move_straight_relative(distance)
         except (IndexError, ValueError):
           print("  [エラー] 形式が違います。例: m,0.5 （0.5メートル前進）")
+        continue
+
+      # 例: "r,90" と入力されたら右に90度回転
+      # 例: "r,-90" と入力されたら左に90度回転
+      if user_input.startswith("r,"):
+        try:
+          parts = user_input.split(",")
+          angle = float(parts[1])
+          drive.rotate_relative(angle)
+        except (IndexError, ValueError):
+          print("  [エラー] 形式が違います。例: r,90 （右に90度回転）")
         continue
         
       # キー入力ショートカットの処理
