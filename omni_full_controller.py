@@ -1,24 +1,13 @@
 import math
 import time
 import serial
-
-# --- Teensyとのシリアル通信設定 ---
-PORT = "/dev/ttyACM0"
-BAUD_RATE = 115200
-
-# --- 制御用のパラメータ（実機に合わせて調整） ---
-WHEEL_RADIUS = 0.05   # タイヤ半径 [m]
-PPR = 1200            # 1回転あたりのエンコーダパルス数
-DIST_PER_PULSE = (2.0 * math.pi * WHEEL_RADIUS) / PPR # 1パルスあたりの移動距離 [m]
-WHEEL_ANGLES = [math.radians(90), math.radians(210), math.radians(330)]
-ROBOT_RADIUS = 0.3  # 機体サイズの係数(ロボット半径を参考に調整)
-SCALE = 100.0  # PWMスケール（床の状況に合わせて調整）
+import constants as const
 
 # Teensyとのシリアル通信を確立
 try:
-  ser = serial.Serial(PORT, BAUD_RATE, timeout=0.1)
+  ser = serial.Serial(const.PORT, const.BAUD_RATE, timeout=0.1)
   time.sleep(2)
-  print(f"Connected to Teensy on {PORT}")
+  print(f"Connected to Teensy on {const.PORT}")
 except Exception as e:
   print(f"Failed to connect: {e}")
   exit()
@@ -26,15 +15,15 @@ except Exception as e:
 
 #--- オムニホイールの逆運動学計算 ---
 def omni_inverse_kinematics(vx, vy, omega):
-  v1 = vx * math.cos(WHEEL_ANGLES[0]) + vy * math.sin(WHEEL_ANGLES[0]) + ROBOT_RADIUS * omega
-  v2 = vx * math.cos(WHEEL_ANGLES[1]) + vy * math.sin(WHEEL_ANGLES[1]) + ROBOT_RADIUS * omega
-  v3 = vx * math.cos(WHEEL_ANGLES[2]) + vy * math.sin(WHEEL_ANGLES[2]) + ROBOT_RADIUS * omega
+  v1 = vx * math.cos(const.WHEEL_ANGLES[0]) + vy * math.sin(const.WHEEL_ANGLES[0]) + const.ROBOT_RADIUS * omega
+  v2 = vx * math.cos(const.WHEEL_ANGLES[1]) + vy * math.sin(const.WHEEL_ANGLES[1]) + const.ROBOT_RADIUS * omega
+  v3 = vx * math.cos(const.WHEEL_ANGLES[2]) + vy * math.sin(const.WHEEL_ANGLES[2]) + const.ROBOT_RADIUS * omega
 
   max_v = max(abs(v1), abs(v2), abs(v3), 1.0)
   
-  p1 = int((v1 / max_v) * SCALE)
-  p2 = int((v2 / max_v) * SCALE)
-  p3 = int((v3 / max_v) * SCALE)
+  p1 = int((v1 / max_v) * const.SCALE)
+  p2 = int((v2 / max_v) * const.SCALE)
+  p3 = int((v3 / max_v) * const.SCALE)
 
   return p1, p2, p3
 
@@ -78,7 +67,7 @@ def get_encoders():
 
 #--- 相対位置制御で直進する関数 ---
 def move_straight_relative(target_distance_m, speed=1):
-    target_pulses = int(target_distance_m / DIST_PER_PULSE)
+    target_pulses = int(target_distance_m / const.DIST_PER_PULSE)
     
     encs_start = get_encoders()
     if not encs_start:
@@ -148,7 +137,7 @@ def reconnect_serial():
   while True:
     try:
       time.sleep(1)
-      ser = serial.Serial(PORT, BAUD_RATE, timeout=0.1)
+      ser = serial.Serial(const.PORT, const.BAUD_RATE, timeout=0.1)
       time.sleep(2)  # Teensyの再起動待ち
       print("[復旧成功] Teensyとの再接続に成功しました！\n")
       break
