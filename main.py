@@ -14,7 +14,6 @@ except Exception as e:
   print(f"Failed to connect: {e}")
   print("--> 実機が見つからないため、【シミュレーションモード】で起動します。")
   const.SIMULATION_MODE = True
-  exit()
 
 
 #--- メインループ ---
@@ -31,7 +30,6 @@ def main():
       user_input = input("Command > ").strip().lower()
 
       if user_input in ["q", "quit"]:
-        ser.write(b"0,0,0\n")
         print("モーターを停止して終了します。")
         break
 
@@ -116,9 +114,12 @@ def main():
   except KeyboardInterrupt:
     pass
   finally:
-    ser.write(b"0,0,0\n")
-    ser.close()
-    print("\n安全に終了しました。")
+    drive.send_motion(0.0, 0.0, 0.0)
+    time.sleep(0.1)
+
+    if not const.SIMULATION_MODE:
+      ser.close()
+      print("\n安全に終了しました。")
 
 if __name__ == "__main__":
   main()
