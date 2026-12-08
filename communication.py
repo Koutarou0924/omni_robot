@@ -11,12 +11,12 @@ def get_encoders():
   
   global ser
   try:
-    ser.write(b"ENC\n")
+    main.ser.write(b"ENC\n")
     time.sleep(0.02)
     start_time = time.time()
     while time.time() - start_time < 0.2:
-      if ser.in_waiting > 0:
-        line = ser.readline().decode("utf-8").strip()
+      if main.ser.in_waiting > 0:
+        line = main.ser.readline().decode("utf-8").strip()
         if line.startswith("ENC_DATA:"):
           parts = line.replace("ENC_DATA:", "").split(",")
           if len(parts) == 3:
