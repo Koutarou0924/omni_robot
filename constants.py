@@ -1,7 +1,7 @@
 import math
 
 # --- Teensyとのシリアル通信設定 ---
-PORT = "/dev/ttyACM0"
+PORT = "/dev/ttyACM0"  # Teensyの接続ポート
 BAUD_RATE = 115200
 
 # --- 制御用のパラメータ（実機に合わせて調整） ---

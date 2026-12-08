@@ -21,7 +21,7 @@ def display_menu():
   print("  ・簡単キー入力: w(前), s(後), a(左), d(右), z(左回), c(右回), x(停止)")
   print("  ・相対移動: m,距離(m) / r,角度(deg)  (例: m,0.5 / r,90)")
   print("  ・速度数値入力: vx,vy,omega をカンマ区切りで入力 (例: 1.0,0.0,0.5)")
-  print("  ・エンコーダ確認: 'enc' と入力")
+  print("  ・エンコーダ確認: 'e' と入力")
   print("  ・終了: 'q' または 'quit'\n")
 
 
@@ -43,7 +43,7 @@ def handle_command(raw_input: str) -> bool:
     print("モーターを停止して終了します。")
     return False
 
-  if cmd == "enc":
+  if cmd == "e":
     print_encoders()
     return True
 

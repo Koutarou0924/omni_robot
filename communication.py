@@ -33,7 +33,7 @@ def get_encoders():
         if line.startswith("ENC_DATA:"):
           parts = line.replace("ENC_DATA:", "").split(",")
           if len(parts) >= 3:
-            return int(parts[3]), int(parts[4]), int(parts[5])
+            return int(parts[0]), int(parts[1]), int(parts[2])
       time.sleep(0.01)
   except (serial.SerialException, OSError):
     print("\n[警告] エンコーダ取得時に通信エラーが発生しました。")
