@@ -62,6 +62,21 @@ def read_serial_response():
     if line:
       print(f"    Teensy -> {line}")
 
+#--- Teensyにコマンドを送信する関数 ---
+def send_command(command):
+  if const.SIMULATION_MODE:
+    print(f"  [シミュレーション] コマンド送信: {command}")
+    return
+
+  global ser
+  try:
+    ser.write(command.encode("utf-8"))
+    time.sleep(0.02)
+    read_serial_response()
+  except (serial.SerialException, OSError) as e:
+    print(f"\n[警告] コマンド送信時に通信エラーが発生しました: {e}")
+    reconnect_serial()
+
 #--- Teensyとのシリアル通信を閉じる関数 ---
 def serial_close():
   global ser
