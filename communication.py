@@ -1,6 +1,7 @@
 import time
 import serial
 import constants as const
+import main
 
 #--- Teensyからエンコーダ値を取得する関数 ---
 def get_encoders():
@@ -46,7 +47,7 @@ def reconnect_serial():
 
 #--- Teensyからの応答を読み取る関数 ---
 def read_serial_response():
-  while ser.in_waiting > 0:
-    line = ser.readline().decode("utf-8").strip()
+  while main.ser.in_waiting > 0:
+    line = main.ser.readline().decode("utf-8").strip()
     if line:
       print(f"    Teensy -> {line}")
