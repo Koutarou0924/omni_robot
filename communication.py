@@ -2,8 +2,11 @@ import time
 import serial
 import constants as const
 
+ser = None  # グローバル変数としてシリアルオブジェクトを保持
+
 #--- Teensyとのシリアル通信を確立する関数 ---
 def serial_connect():
+    global ser
     try:
         ser = serial.Serial(const.PORT, const.BAUD_RATE, timeout=0.1)
         time.sleep(2)  # Teensyの再起動待ち
