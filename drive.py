@@ -3,6 +3,7 @@ import time
 import serial
 import constants as const
 import communication as comm
+import main
 
 #--- オムニホイールの逆運動学計算 ---
 def omni_inverse_kinematics(vx, vy, omega):
@@ -30,19 +31,18 @@ def send_motion(vx, vy, omega):
     print(f"  [シミュレーション] vx={vx}, vy={vy}, omega={omega} -> M1:{const.sim_encoders[0]}, M2:{const.sim_encoders[1]}, M3:{const.sim_encoders[2]}")
     return
 
-  else:
-    global ser
-    p1, p2, p3 = omni_inverse_kinematics(vx, vy, omega)
-    command = f"{p1},{p2},{p3}\n"
+global ser
+p1, p2, p3 = omni_inverse_kinematics(vx, vy, omega)
+command = f"{p1},{p2},{p3}\n"
 
-    try:
-        ser.write(command.encode("utf-8"))
-        time.sleep(0.02)
-        comm.read_serial_response()
-    except (serial.SerialException, OSError) as e:
-        print(f"\n[警告] 通信が切断されました: {e}")
-        print("再接続を試みています...")
-        comm.reconnect_serial()
+try:
+    main.ser.write(command.encode("utf-8"))
+    time.sleep(0.02)
+    comm.read_serial_response()
+except (serial.SerialException, OSError) as e:
+    print(f"\n[警告] 通信が切断されました: {e}")
+    print("再接続を試みています...")
+    comm.reconnect_serial()
 
 
 #--- 相対位置制御で直進する関数 ---
