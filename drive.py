@@ -3,7 +3,6 @@ import time
 import serial
 import constants as const
 import communication as comm
-import main
 
 #--- オムニホイールの逆運動学計算 ---
 def omni_inverse_kinematics(vx, vy, omega):
@@ -36,7 +35,7 @@ def send_motion(vx, vy, omega):
     command = f"{p1},{p2},{p3}\n"
 
     try:
-        main.ser.write(command.encode("utf-8"))
+        ser.write(command.encode("utf-8"))
         time.sleep(0.02)
         comm.read_serial_response()
     except (serial.SerialException, OSError) as e:

@@ -1,19 +1,7 @@
 import time
-import serial
 import constants as const
 import communication as comm
 import drive
-
-
-# Teensyとのシリアル通信を確立
-try:
-  ser = serial.Serial(const.PORT, const.BAUD_RATE, timeout=0.1)
-  time.sleep(2)
-  print(f"Connected to Teensy on {const.PORT}")
-except Exception as e:
-  print(f"Failed to connect: {e}")
-  print("--> 実機が見つからないため、【シミュレーションモード】で起動します。")
-  const.SIMULATION_MODE = True
 
 
 #--- メインループ ---
@@ -118,8 +106,9 @@ def main():
     time.sleep(0.1)
 
     if not const.SIMULATION_MODE:
-      ser.close()
+      comm.serial_close()
       print("\n安全に終了しました。")
 
 if __name__ == "__main__":
+  comm.serial_connect()
   main()

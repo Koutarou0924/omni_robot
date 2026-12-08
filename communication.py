@@ -1,7 +1,17 @@
 import time
 import serial
 import constants as const
-import main
+
+#--- Teensyとのシリアル通信を確立する関数 ---
+def serial_connect():
+    try:
+        ser = serial.Serial(const.PORT, const.BAUD_RATE, timeout=0.1)
+        time.sleep(2)  # Teensyの再起動待ち
+        print(f"Connected to Teensy on {const.PORT}")
+    except Exception as e:
+        print(f"Failed to connect: {e}")
+        print("--> 実機が見つからないため、【シミュレーションモード】で起動します。")
+        const.SIMULATION_MODE = True
 
 #--- Teensyからエンコーダ値を取得する関数 ---
 def get_encoders():
@@ -11,12 +21,12 @@ def get_encoders():
   
   global ser
   try:
-    main.ser.write(b"ENC\n")
+    ser.write(b"ENC\n")
     time.sleep(0.02)
     start_time = time.time()
     while time.time() - start_time < 0.2:
-      if main.ser.in_waiting > 0:
-        line = main.ser.readline().decode("utf-8").strip()
+      if ser.in_waiting > 0:
+        line = ser.readline().decode("utf-8").strip()
         if line.startswith("ENC_DATA:"):
           parts = line.replace("ENC_DATA:", "").split(",")
           if len(parts) == 3:
@@ -47,7 +57,15 @@ def reconnect_serial():
 
 #--- Teensyからの応答を読み取る関数 ---
 def read_serial_response():
-  while main.ser.in_waiting > 0:
-    line = main.ser.readline().decode("utf-8").strip()
+  while ser.in_waiting > 0:
+    line = ser.readline().decode("utf-8").strip()
     if line:
       print(f"    Teensy -> {line}")
+
+#--- Teensyとのシリアル通信を閉じる関数 ---
+def serial_close():
+  global ser
+  try:
+    ser.close()
+  except:
+    pass
