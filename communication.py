@@ -32,7 +32,7 @@ def get_encoders():
         line = ser.readline().decode("utf-8").strip()
         if line.startswith("ENC_DATA:"):
           parts = line.replace("ENC_DATA:", "").split(",")
-          if len(parts) == 3:
+          if len(parts) >= 3:
             return int(parts[0]), int(parts[1]), int(parts[2])
       time.sleep(0.01)
   except (serial.SerialException, OSError):
