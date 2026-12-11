@@ -10,7 +10,8 @@ def omni_inverse_kinematics(vx, vy, omega):
   v3 = vx * math.cos(const.WHEEL_ANGLES[2]) + vy * math.sin(const.WHEEL_ANGLES[2]) + const.ROBOT_RADIUS * omega
 
   max_v = max(abs(v1), abs(v2), abs(v3), 1.0)
-  
+
+  #--- PWMスケールに変換 ---
   p1 = int((v1 / max_v) * const.SCALE)
   p2 = int((v2 / max_v) * const.SCALE)
   p3 = int((v3 / max_v) * const.SCALE)
