@@ -17,8 +17,8 @@ SCALE = 255.0  # PWMスケール（床の状況に合わせて調整）
 
 # --- 6エンコーダ / オドメトリ（受動輪）用設定 ---
 NUM_ENCODERS = 6
-ODOM_ENC_INDICES = (3, 4, 5)  # まずは駆動輪なら (0, 1, 2) に変更してOK
-ODOM_ENC_SIGNS = (-1, -1, -1)
+ODOM_ENC_INDICES = (0, 1, 2)  # まずは駆動輪なら (0, 1, 2) に変更してOK
+ODOM_ENC_SIGNS = (1, 1, 1)
 
 # 受動輪の仕様が確定したらここを更新（未確定の間は駆動輪と合わせる）
 ODOM_WHEEL_RADIUS = WHEEL_RADIUS
