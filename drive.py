@@ -8,6 +8,27 @@ import communication as comm
 pose = np.array([0.0, 0.0, 0.0], dtype=float)
 
 
+# 正面オフセット（機体物理座標系 -> ユーザー定義の正面座標系）
+_front_offset_rad = math.radians(getattr(const, "FRONT_OFFSET_DEG", 0.0))
+
+
+def set_front_offset_deg(offset_deg: float, reset_current_pose: bool = False):
+  """後から正面方向（+X）を度数法で再定義する。"""
+  global _front_offset_rad
+  _front_offset_rad = math.radians(float(offset_deg))
+  if reset_current_pose:
+    reset_pose(0.0, 0.0, 0.0)
+
+
+def get_front_offset_deg() -> float:
+  return math.degrees(_front_offset_rad)
+
+
+def _rotate_2d(x: float, y: float, angle_rad: float):
+  c, s = math.cos(angle_rad), math.sin(angle_rad)
+  return c * x - s * y, s * x + c * y
+
+
 def build_ik_matrix(wheel_angles=None, robot_radius=None):
   """機体速度 (vx, vy, omega) -> 車輪速度 (v1, v2, v3) の 3x3 行列"""
   angles = const.WHEEL_ANGLES if wheel_angles is None else wheel_angles
@@ -49,8 +70,9 @@ def _wrap_angle(angle):
 
 
 def omni_inverse_kinematics(vx, vy, omega):
-  """(vx, vy, omega) -> (p1, p2, p3) PWM指令"""
-  twist = np.array([vx, vy, omega], dtype=float)
+  """正面基準の (vx, vy, omega) -> 物理座標系へ回してから PWM 算出"""
+  vx_phys, vy_phys = _rotate_2d(vx, vy, _front_offset_rad)
+  twist = np.array([vx_phys, vy_phys, omega], dtype=float)
   wheel_vel = IK_MATRIX @ twist
 
   max_v = max(float(np.max(np.abs(wheel_vel))), 1.0)
@@ -96,15 +118,16 @@ def omni_forward_kinematics(ds1, ds2, ds3):
 
 
 def update_odometry(encs, prev_encs):
-  """エンコーダ差分からワールド座標系の pose [x, y, theta] を更新する。"""
+  """受動輪差分から正面基準のワールド pose [x, y, theta] を更新する。"""
   global pose
   ds1, ds2, ds3 = _encs_to_wheel_displacements(encs, prev_encs)
-  dx_b, dy_b, dtheta = omni_forward_kinematics(ds1, ds2, ds3)
+  dx_phys, dy_phys, dtheta = omni_forward_kinematics(ds1, ds2, ds3)
+
+  # 物理機体変位 -> 正面基準の機体変位へ変換
+  dx_b, dy_b = _rotate_2d(dx_phys, dy_phys, -_front_offset_rad)
 
   theta = pose[2]
-  c, s = math.cos(theta), math.sin(theta)
-  dx_w = c * dx_b - s * dy_b
-  dy_w = s * dx_b + c * dy_b
+  dx_w, dy_w = _rotate_2d(dx_b, dy_b, theta)
 
   pose[0] += dx_w
   pose[1] += dy_w

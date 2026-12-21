@@ -61,6 +61,20 @@ def handle_command(raw: str) -> bool:
     print("  [RESET] 推定姿勢を (0.000, 0.000, 0.0 deg) にリセットしました。")
     return True
 
+  if lower == "front":
+    print(f"  [FRONT] 現在の正面オフセット: {drive.get_front_offset_deg():.1f} deg")
+    return True
+
+  if parts[0].lower() == "front" and len(parts) in (2, 3):
+    try:
+      deg = float(parts[1])
+      reset_flag = (len(parts) == 3 and parts[2].strip().lower() in ("1", "true", "reset"))
+      drive.set_front_offset_deg(deg, reset_current_pose=reset_flag)
+      print(f"  [FRONT] 正面オフセットを {deg:.1f} deg に変更しました。")
+    except ValueError:
+      print("  [入力エラー] 形式は front,<deg>[,reset] です。")
+    return True
+
   parts = [p.strip() for p in cmd.split(",")]
 
   if parts[0].lower() == "m" and len(parts) == 2:
