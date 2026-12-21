@@ -14,19 +14,27 @@ KEY_VELOCITIES = {
 }
 
 
-def display_menu():
+def display_menu(front_offset_deg=None):
+  offset_text = (
+      f" (現在: {front_offset_deg:.1f} deg)"
+      if front_offset_deg is not None
+      else ""
+  )
   print("\n=== 3輪オムニ制御メニュー ===")
-  print("  w/s/a/d  : 前後・左右平行移動")
-  print("  z/c      : 左/右旋回")
-  print("  x        : 停止")
-  print("  m,<dist> : 相対直進 [m]（例: m,0.5）")
-  print("  r,<deg>  : 相対旋回 [deg]（例: r,90）")
+  print("  w/s/a/d         : 前後・左右平行移動")
+  print("  z/c             : 左/右旋回")
+  print("  x               : 停止")
+  print("  m,<dist>        : 相対直進 [m]（例: m,0.5）")
+  print("  r,<deg>         : 相対旋回 [deg]（例: r,90）")
   print("  g,<x>,<y>,<deg> : 絶対位置制御（例: g,1.0,0.5,0）")
-  print("  vx,vy,w  : 速度直接指定（例: 0.3,0,0）")
-  print("  enc      : 6エンコーダ値表示")
-  print("  pose     : 現在の推定姿勢 (X, Y, theta) 表示")
-  print("  reset    : 推定姿勢を (0, 0, 0) にリセット")
-  print("  q / quit : 終了")
+  print("  vx,vy,w         : 速度直接指定（例: 0.3,0,0）")
+  print(f"  front           : 正面オフセット表示{offset_text}")
+  print("  front,<deg>[,reset] : 正面オフセット変更（例: front,180,reset）")
+  print("  enc             : 6エンコーダ値表示")
+  print("  pose            : 現在の推定姿勢 (X, Y, theta) 表示")
+  print("  reset           : 推定姿勢を (0, 0, 0) にリセット")
+  print("  help / ? / menu : このメニューを再表示")
+  print("  q / quit        : 終了")
 
 
 def handle_command(raw: str) -> bool:
@@ -63,6 +71,10 @@ def handle_command(raw: str) -> bool:
 
   if lower == "front":
     print(f"  [FRONT] 現在の正面オフセット: {drive.get_front_offset_deg():.1f} deg")
+    return True
+
+  if lower in ("help", "?", "menu"):
+    display_menu(drive.get_front_offset_deg())
     return True
 
   parts = [p.strip() for p in cmd.split(",")]
