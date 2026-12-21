@@ -118,7 +118,26 @@ def send_motion(vx, vy, omega):
   comm.send_command(f"{p1},{p2},{p3}\n")
 
 
-def move_straight_relative(target_distance_m, speed=None):
+def _apply_deadband_and_stall_guard(
+    cmd, error, tol, min_cmd, max_cmd, stall_count, stall_limit=15
+):
+  """不感帯・静止摩擦での張り付きを緩和するコマンド補正。"""
+  abs_err = abs(error)
+  if abs_err <= tol:
+    return 0.0
+
+  # 許容誤差の1.5倍以内かつ停滞が続く場合は、過補正を避けて停止寄りにする
+  if abs_err <= tol * 1.5 and stall_count >= stall_limit:
+    return 0.0
+
+  sign = 1.0 if error > 0 else -1.0
+  mag = abs(cmd)
+  if mag < min_cmd:
+    mag = min_cmd if stall_count >= 3 else min_cmd * 0.7
+  return sign * min(mag, max_cmd)
+
+
+def move_straight_relative(target_distance_m, speed=None, timeout_s=15.0):
   """順運動学で積算した機体前後変位をもとに相対直進する。"""
   prev_encs = comm.get_encoders()
   if not prev_encs:
@@ -128,17 +147,41 @@ def move_straight_relative(target_distance_m, speed=None):
   max_speed = abs(const.POSE_MAX_V if speed is None else speed)
   kp = getattr(const, "MOVE_KP", 1.5)
   min_speed = getattr(const, "MOVE_MIN_SPEED", 0.15)
-  pos_tol = getattr(const, "MOVE_POS_TOL", 0.01)
+  pos_tol = getattr(const, "MOVE_POS_TOL", 0.015)
   dt = getattr(const, "CTRL_LOOP_DT", 0.03)
 
   moved_x = 0.0
-  print(f"-> 相対直進開始 (FK): 目標 {target_distance_m:.3f} m")
+  stable_count = 0
+  stall_count = 0
+  last_progress_x = 0.0
+  none_count = 0
+  start_t = time.monotonic()
+  last_log_t = start_t
+
+  print(
+      f"-> 相対直進開始 (FK): 目標 {target_distance_m:.3f} m "
+      f"(timeout={timeout_s:.1f}s)"
+  )
 
   try:
     while True:
+      now = time.monotonic()
+      if now - start_t > timeout_s:
+        print(
+            f"  [タイムアウト] moved_x={moved_x:.3f} m / "
+            f"目標={target_distance_m:.3f} m"
+        )
+        break
+
       encs = comm.get_encoders()
       if not encs:
+        none_count += 1
+        if none_count >= 20:
+          print("  [警告] エンコーダ取得が連続失敗したため中断します。")
+          break
+        time.sleep(dt)
         continue
+      none_count = 0
 
       update_odometry(encs, prev_encs)
       ds1, ds2, ds3 = _encs_to_wheel_displacements(encs, prev_encs)
@@ -147,15 +190,33 @@ def move_straight_relative(target_distance_m, speed=None):
       dx_b, _, _ = omni_forward_kinematics(ds1, ds2, ds3)
       moved_x += dx_b
 
+      if abs(moved_x - last_progress_x) < 0.002:
+        stall_count += 1
+      else:
+        stall_count = 0
+        last_progress_x = moved_x
+
       error = target_distance_m - moved_x
       if abs(error) <= pos_tol:
-        print(f"  [到達] 実測積算: {moved_x:.3f} m")
-        break
+        stable_count += 1
+        send_motion(0.0, 0.0, 0.0)
+        if stable_count >= 5:
+          print(f"  [到達] 実測積算: {moved_x:.3f} m")
+          break
+        time.sleep(dt)
+        continue
 
-      v_cmd = error * kp
-      if abs(v_cmd) < min_speed and abs(error) > pos_tol * 2.0:
-        v_cmd = min_speed if v_cmd > 0 else -min_speed
-      v_cmd = max(min(v_cmd, max_speed), -max_speed)
+      stable_count = 0
+      v_cmd = _apply_deadband_and_stall_guard(
+          error * kp, error, pos_tol, min_speed, max_speed, stall_count
+      )
+
+      if now - last_log_t >= 0.4:
+        print(
+            f"  [DBG] moved={moved_x:.3f} err={error:+.3f} "
+            f"v={v_cmd:+.2f} stall={stall_count}"
+        )
+        last_log_t = now
 
       send_motion(v_cmd, 0.0, 0.0)
       time.sleep(dt)
@@ -164,8 +225,8 @@ def move_straight_relative(target_distance_m, speed=None):
     print("  [完了] 停止しました。")
 
 
-def rotate_relative(target_angle_deg, speed=None):
-  """順運動学で積算した機体回転角をもとにその場旋回する。"""
+def rotate_relative(target_angle_deg, speed=None, timeout_s=15.0):
+  """順運動学で積算した機体回転角をもとにその場旋回する（ラップせず積算）。"""
   prev_encs = comm.get_encoders()
   if not prev_encs:
     print("  [エラー] スタート時のエンコーダ取得に失敗しました。")
@@ -174,35 +235,77 @@ def rotate_relative(target_angle_deg, speed=None):
   max_w = abs(const.POSE_MAX_W if speed is None else speed)
   kp = getattr(const, "ROT_KP", 1.8)
   min_w = getattr(const, "ROT_MIN_OMEGA", 0.20)
-  ang_tol = getattr(const, "ROT_ANG_TOL_RAD", math.radians(2.0))
+  ang_tol = getattr(const, "ROT_ANG_TOL_RAD", math.radians(3.0))
   dt = getattr(const, "CTRL_LOOP_DT", 0.03)
 
   target_rad = math.radians(target_angle_deg)
   moved_theta = 0.0
-  print(f"-> 相対旋回開始 (FK): 目標 {target_angle_deg:.1f} deg")
+  stable_count = 0
+  stall_count = 0
+  last_progress_theta = 0.0
+  none_count = 0
+  start_t = time.monotonic()
+  last_log_t = start_t
+
+  print(
+      f"-> 相対旋回開始 (FK): 目標 {target_angle_deg:.1f} deg "
+      f"(timeout={timeout_s:.1f}s)"
+  )
 
   try:
     while True:
+      now = time.monotonic()
+      if now - start_t > timeout_s:
+        print(
+            f"  [タイムアウト] moved_theta={math.degrees(moved_theta):.1f} deg / "
+            f"目標={target_angle_deg:.1f} deg"
+        )
+        break
+
       encs = comm.get_encoders()
       if not encs:
+        none_count += 1
+        if none_count >= 20:
+          print("  [警告] エンコーダ取得が連続失敗したため中断します。")
+          break
+        time.sleep(dt)
         continue
+      none_count = 0
 
       update_odometry(encs, prev_encs)
       ds1, ds2, ds3 = _encs_to_wheel_displacements(encs, prev_encs)
       prev_encs = encs
 
       _, _, dtheta = omni_forward_kinematics(ds1, ds2, ds3)
-      moved_theta = _wrap_angle(moved_theta + dtheta)
+      moved_theta += dtheta
 
-      error = _wrap_angle(target_rad - moved_theta)
+      if abs(moved_theta - last_progress_theta) < math.radians(0.5):
+        stall_count += 1
+      else:
+        stall_count = 0
+        last_progress_theta = moved_theta
+
+      error = target_rad - moved_theta
       if abs(error) <= ang_tol:
-        print(f"  [到達] 実測積算: {math.degrees(moved_theta):.1f} deg")
-        break
+        stable_count += 1
+        send_motion(0.0, 0.0, 0.0)
+        if stable_count >= 5:
+          print(f"  [到達] 実測積算: {math.degrees(moved_theta):.1f} deg")
+          break
+        time.sleep(dt)
+        continue
 
-      w_cmd = error * kp
-      if abs(w_cmd) < min_w and abs(error) > ang_tol * 2.0:
-        w_cmd = min_w if w_cmd > 0 else -min_w
-      w_cmd = max(min(w_cmd, max_w), -max_w)
+      stable_count = 0
+      w_cmd = _apply_deadband_and_stall_guard(
+          error * kp, error, ang_tol, min_w, max_w, stall_count
+      )
+
+      if now - last_log_t >= 0.4:
+        print(
+            f"  [DBG] deg={math.degrees(moved_theta):.1f} err={math.degrees(error):+.1f} "
+            f"w={w_cmd:+.2f} stall={stall_count}"
+        )
+        last_log_t = now
 
       send_motion(0.0, 0.0, w_cmd)
       time.sleep(dt)
@@ -212,7 +315,12 @@ def rotate_relative(target_angle_deg, speed=None):
 
 
 def move_to_pose(
-    target_x, target_y, target_theta_deg=0.0, max_v=None, max_w=None
+    target_x,
+    target_y,
+    target_theta_deg=0.0,
+    max_v=None,
+    max_w=None,
+    timeout_s=20.0,
 ):
   """ワールド座標系 (X, Y, theta) 上の目標姿勢へ移動する。"""
   prev_encs = comm.get_encoders()
@@ -224,46 +332,109 @@ def move_to_pose(
   max_w = const.POSE_MAX_W if max_w is None else abs(max_w)
   kp_xy = getattr(const, "POSE_KP_XY", 1.2)
   kp_theta = getattr(const, "POSE_KP_THETA", 1.8)
-  pos_tol = getattr(const, "POSE_POS_TOL", 0.02)
-  ang_tol = getattr(const, "POSE_ANG_TOL_RAD", math.radians(3.0))
+  pos_tol = getattr(const, "POSE_POS_TOL", 0.025)
+  ang_tol = getattr(const, "POSE_ANG_TOL_RAD", math.radians(4.0))
+  min_v = getattr(const, "MOVE_MIN_SPEED", 0.15)
+  min_w = getattr(const, "ROT_MIN_OMEGA", 0.20)
   dt = getattr(const, "CTRL_LOOP_DT", 0.03)
 
   target_theta = math.radians(target_theta_deg)
+  stable_count = 0
+  stall_count = 0
+  last_pose = pose.copy()
+  none_count = 0
+  start_t = time.monotonic()
+  last_log_t = start_t
+
   print(
-      f"-> 絶対位置制御開始: ({target_x:.2f}, {target_y:.2f}, {target_theta_deg:.1f} deg)"
+      f"-> 絶対位置制御開始: ({target_x:.2f}, {target_y:.2f}, {target_theta_deg:.1f} deg) "
+      f"(timeout={timeout_s:.1f}s)"
   )
 
   try:
     while True:
+      now = time.monotonic()
+      if now - start_t > timeout_s:
+        print(
+            f"  [タイムアウト] pose=({pose[0]:.3f}, {pose[1]:.3f}, "
+            f"{math.degrees(pose[2]):.1f} deg)"
+        )
+        break
+
       encs = comm.get_encoders()
       if not encs:
+        none_count += 1
+        if none_count >= 20:
+          print("  [警告] エンコーダ取得が連続失敗したため中断します。")
+          break
+        time.sleep(dt)
         continue
+      none_count = 0
 
       x, y, theta = update_odometry(encs, prev_encs)
       prev_encs = encs
 
+      if (
+          math.hypot(x - last_pose[0], y - last_pose[1]) < 0.003
+          and abs(_wrap_angle(theta - last_pose[2])) < math.radians(0.8)
+      ):
+        stall_count += 1
+      else:
+        stall_count = 0
+        last_pose = np.array([x, y, theta], dtype=float)
+
       err_x = target_x - x
       err_y = target_y - y
       err_theta = _wrap_angle(target_theta - theta)
-
       dist_err = math.hypot(err_x, err_y)
+
       if dist_err <= pos_tol and abs(err_theta) <= ang_tol:
-        print(
-            f"  [到達] pose=({x:.3f}, {y:.3f}, {math.degrees(theta):.1f} deg)"
-        )
-        break
+        stable_count += 1
+        send_motion(0.0, 0.0, 0.0)
+        if stable_count >= 5:
+          print(
+              f"  [到達] pose=({x:.3f}, {y:.3f}, {math.degrees(theta):.1f} deg)"
+          )
+          break
+        time.sleep(dt)
+        continue
+
+      stable_count = 0
 
       c, s = math.cos(theta), math.sin(theta)
       vx = kp_xy * (c * err_x + s * err_y)
       vy = kp_xy * (-s * err_x + c * err_y)
       omega = kp_theta * err_theta
 
+      # 並進の不感帯補正（方向比率を維持）
       v_norm = math.hypot(vx, vy)
-      if v_norm > max_v and v_norm > 1e-9:
-        scale = max_v / v_norm
-        vx *= scale
-        vy *= scale
-      omega = max(min(omega, max_w), -max_w)
+      if dist_err > pos_tol:
+        if v_norm < min_v and not (dist_err <= pos_tol * 1.5 and stall_count >= 15):
+          scale = (min_v if stall_count >= 3 else min_v * 0.7) / max(v_norm, 1e-9)
+          vx *= scale
+          vy *= scale
+          v_norm = math.hypot(vx, vy)
+        if v_norm > max_v and v_norm > 1e-9:
+          scale = max_v / v_norm
+          vx *= scale
+          vy *= scale
+      else:
+        vx, vy = 0.0, 0.0
+
+      # 回転の不感帯補正
+      if abs(err_theta) > ang_tol:
+        omega = _apply_deadband_and_stall_guard(
+            omega, err_theta, ang_tol, min_w, max_w, stall_count
+        )
+      else:
+        omega = 0.0
+
+      if now - last_log_t >= 0.4:
+        print(
+            f"  [DBG] pose=({x:.2f},{y:.2f},{math.degrees(theta):.1f}°) "
+            f"dist={dist_err:.3f} dth={math.degrees(err_theta):+.1f}° stall={stall_count}"
+        )
+        last_log_t = now
 
       send_motion(vx, vy, omega)
       time.sleep(dt)
