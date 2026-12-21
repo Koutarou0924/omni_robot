@@ -21,7 +21,7 @@ ODOM_ENC_INDICES = (0, 1, 2)  # まずは駆動輪なら (0, 1, 2) に変更し�
 ODOM_ENC_SIGNS = (1, 1, 1)
 
 # 受動輪の仕様が確定したらここを更新（未確定の間は駆動輪と合わせる）
-ODOM_WHEEL_RADIUS = WHEEL_RADIUS
+ODOM_WHEEL_RADIUS = 0.03
 ODOM_PPR = PPR
 ODOM_GEAR_RATIO = 1.0
 ODOM_WHEEL_ANGLES = WHEEL_ANGLES
