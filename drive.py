@@ -71,7 +71,8 @@ def _wrap_angle(angle):
 
 def omni_inverse_kinematics(vx, vy, omega):
   """正面基準の (vx, vy, omega) -> 物理座標系へ回してから PWM 算出"""
-  vx_phys, vy_phys = _rotate_2d(vx, vy, _front_offset_rad)
+  # 逆向きになる場合は -_front_offset_rad に変更して確認
+  vx_phys, vy_phys = _rotate_2d(vx, vy, -_front_offset_rad)
   twist = np.array([vx_phys, vy_phys, omega], dtype=float)
   wheel_vel = IK_MATRIX @ twist
 
@@ -123,8 +124,8 @@ def update_odometry(encs, prev_encs):
   ds1, ds2, ds3 = _encs_to_wheel_displacements(encs, prev_encs)
   dx_phys, dy_phys, dtheta = omni_forward_kinematics(ds1, ds2, ds3)
 
-  # 物理機体変位 -> 正面基準の機体変位へ変換
-  dx_b, dy_b = _rotate_2d(dx_phys, dy_phys, -_front_offset_rad)
+  # IK 側を - にしたら、こちらは +_front_offset_rad に合わせる
+  dx_b, dy_b = _rotate_2d(dx_phys, dy_phys, _front_offset_rad)
 
   theta = pose[2]
   dx_w, dy_w = _rotate_2d(dx_b, dy_b, theta)
