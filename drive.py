@@ -225,7 +225,7 @@ def move_straight_relative(target_distance_m, speed=None, timeout_s=const.MOVE_T
       if abs(error) <= pos_tol:
         stable_count += 1
         send_motion(0.0, 0.0, 0.0)
-        if stable_count >= 5:
+        if stable_count >= 3:
           print(f"  [到達] 実測積算: {moved_x:.3f} m")
           break
         time.sleep(dt)
