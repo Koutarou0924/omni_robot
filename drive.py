@@ -161,7 +161,7 @@ def _apply_deadband_and_stall_guard(
   return sign * min(mag, max_cmd)
 
 
-def move_straight_relative(target_distance_m, speed=None, timeout_s=15.0):
+def move_straight_relative(target_distance_m, speed=None, timeout_s=const.MOVE_TIMEOUT_S):
   """順運動学で積算した機体前後変位をもとに相対直進する。"""
   prev_encs = comm.get_encoders()
   if not prev_encs:
@@ -250,7 +250,7 @@ def move_straight_relative(target_distance_m, speed=None, timeout_s=15.0):
     print("  [完了] 停止しました。")
 
 
-def rotate_relative(target_angle_deg, speed=None, timeout_s=15.0):
+def rotate_relative(target_angle_deg, speed=None, timeout_s=const.ROTATE_TIMEOUT_S):
   """順運動学で積算した機体回転角をもとにその場旋回する（ラップせず積算）。"""
   prev_encs = comm.get_encoders()
   if not prev_encs:
@@ -345,7 +345,7 @@ def move_to_pose(
     target_theta_deg=0.0,
     max_v=None,
     max_w=None,
-    timeout_s=20.0,
+    timeout_s=const.POSE_TIMEOUT_S,
 ):
   """ワールド座標系 (X, Y, theta) 上の目標姿勢へ移動する。"""
   prev_encs = comm.get_encoders()
