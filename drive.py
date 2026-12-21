@@ -211,7 +211,8 @@ def move_straight_relative(target_distance_m, speed=None, timeout_s=15.0):
       ds1, ds2, ds3 = _encs_to_wheel_displacements(encs, prev_encs)
       prev_encs = encs
 
-      dx_b, _, _ = omni_forward_kinematics(ds1, ds2, ds3)
+      dx_phys, dy_phys, _ = omni_forward_kinematics(ds1, ds2, ds3)
+      dx_b, _ = _rotate_2d(dx_phys, dy_phys, _front_offset_rad)
       moved_x += dx_b
 
       if abs(moved_x - last_progress_x) < 0.002:
