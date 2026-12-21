@@ -15,6 +15,10 @@ WHEEL_ANGLES = [math.radians(90), math.radians(330), math.radians(210)]
 ROBOT_RADIUS = 0.3  # 機体サイズの係数(ロボット半径を参考に調整)
 SCALE = 255.0  # PWMスケール（床の状況に合わせて調整）
 
+# 正面方向のオフセット [deg]
+# 例: 物理的な +X 軸から反時計回りに 90° 方向を「正面」にしたいなら 90.0
+FRONT_OFFSET_DEG = 0.0
+
 # --- 6エンコーダ / オドメトリ（受動輪）用設定 ---
 NUM_ENCODERS = 6
 ODOM_ENC_INDICES = (0, 1, 2)  # まずは駆動輪なら (0, 1, 2) に変更してOK
