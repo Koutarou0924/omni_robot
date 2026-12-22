@@ -140,8 +140,8 @@ def get_pose():
     return pose
 
 def send_motion(vx, vy, omega):
-    pwm = inv_kinematics(vx, vy, omega)
-    send_commands(pwm)
+    p1, p2, p3 = inv_kinematics(vx, vy, omega)
+    send_commands(p1, p2, p3)
 
 def move_relative(distances):
     global pose
