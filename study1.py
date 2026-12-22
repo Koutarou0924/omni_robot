@@ -3,13 +3,13 @@ import time
 import math
 import numpy as np
 
-SERIAL_PORT = None
-BAUD_RATE = None
-SERIAL_TIMEOUT = None
+SERIAL_PORT = "/dev/ttyACM0"
+BAUD_RATE = 115200
+SERIAL_TIMEOUT = 0.1
 
-WHEEL_ANGLES = None
-WHEEL_RADIUS = None
-SCALE_PWM = None
+WHEEL_ANGLES = [math.radians(90), math.radians(330), math.radians(210)]
+WHEEL_RADIUS = 0.05
+SCALE_PWM = 255.0
 
 KEY_TO_CMD = {
     "w": (1, 0, 0)
@@ -79,7 +79,8 @@ def handle_command(cmd):
         return True
 
     if cmd in KEY_TO_CMD:
-        send_motion(KEY_TO_CMD[cmd])
+        vx, vy, omega = KEY_TO_CMD[cmd]
+        send_motion(vx, vy, omega)
         return True
     
     parts = cmd.split(",")
@@ -203,3 +204,6 @@ def reconnect_serial():
 def compute_control_command(error):
     Kp = 1.0
     return Kp * error
+
+if __name__ == "__main__":
+    main()
