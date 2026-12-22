@@ -136,11 +136,23 @@ def update_odometry(encs, prev_encs):
   return pose.copy()
 
 
-def send_motion(vx, vy, omega):
+def send_motion(vx, vy, omega, min_pwm=60, zero_tol=1e-6):
   """機体速度指令をPWMへ変換して送信する。"""
   p1, p2, p3 = omni_inverse_kinematics(vx, vy, omega)
-  comm.send_command(f"{p1},{p2},{p3}\n")
 
+  if abs(vx) <= zero_tol and abs(vy) <= zero_tol and abs(omega) <= zero_tol:
+    pwms = [0, 0, 0]
+  else:
+    pwms = []
+    for p in (p1, p2, p3):
+      if abs(p) <= zero_tol:
+        pwms.append(0)
+      else:
+        sign = 1 if p > 0 else -1
+        pwms.append(sign * max(abs(p), min_pwm))
+
+  p1, p2, p3 = pwms
+  comm.send_command(f"{p1},{p2},{p3}\n")
 
 def _apply_deadband_and_stall_guard(
     cmd, error, tol, min_cmd, max_cmd, stall_count, stall_limit=15
@@ -159,6 +171,15 @@ def _apply_deadband_and_stall_guard(
   if mag < min_cmd:
     mag = min_cmd if stall_count >= 3 else min_cmd * 0.7
   return sign * min(mag, max_cmd)
+
+
+def apply_deadband_and_min_pwm(err, pwm, tol=0.02, min_pwm=60, max_pwm=255):
+  if abs(err) <= tol:
+    return 0
+  sign = 1 if pwm >= 0 else -1
+  mag = max(abs(pwm), min_pwm)
+  mag = min(mag, max_pwm)
+  return sign * mag
 
 
 def move_straight_relative(target_distance_m, speed=None, timeout_s=const.MOVE_TIMEOUT_S):

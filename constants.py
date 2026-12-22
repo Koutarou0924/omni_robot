@@ -7,7 +7,7 @@ SERIAL_TIMEOUT = 0.1
 
 # --- 制御用のパラメータ（実機に合わせて調整） ---
 WHEEL_RADIUS = 0.05  # タイヤ半径 [m]
-PPR = 1200  # 1回転あたりのエンコーダパルス数
+PPR = 630  # 1回転あたりのエンコーダパルス数
 DIST_PER_PULSE = (
     2.0 * math.pi * WHEEL_RADIUS
 ) / PPR  # 1パルスあたりの移動距離 [m]
