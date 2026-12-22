@@ -161,8 +161,8 @@ def inv_kinematics(vx, vy, omega):
     max_vel = max(np.max(np.abs(wheel_velocities)), 1)
     return wheel_velocities / max_vel * SCALE_PWM
 
-def send_commands(command):
-    payload = command if command.endswith("\n") else command + "\n"
+def send_commands(p1, p2, p3):
+    payload = f"CMD:{p1},{p2},{p3}\n"
     global ser
     if ser is None:
         print("Serial connection not established.")
