@@ -36,7 +36,7 @@ def main():
     except KeyboardInterrupt:
         print("exiting...")
     finally:
-        handle_command("exit")
+        send_motion(0, 0, 0)
         print("bye!")
 
 def serial_connect():
