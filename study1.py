@@ -105,11 +105,13 @@ def handle_command(commands):
     if commands == "p":
         update_pose()
         update_encoders()
-        print(f"Pose: {pose}")
+        pose_display = robot_to_operator(pose)
+        print(f"Pose: {pose_display}")
         return True
 
     if commands in KEY_TO_COMMANDS:
         v_robot = KEY_TO_COMMANDS[commands]
+        v_robot = operator_to_robot(v_robot)
         send_v_robot(v_robot)
         return True
     
@@ -118,6 +120,7 @@ def handle_command(commands):
     if parts[0] == "mr" and len(parts) == 4:
         try:
             distances = [float(p) for p in parts[1:]]
+            distances = operator_to_robot(distances)
             move_relative(distances)
             return True
         except ValueError:
@@ -127,6 +130,7 @@ def handle_command(commands):
     if parts[0] == "ma" and len(parts) == 4:
         try:
             destinations = [float(p) for p in parts[1:]]
+            destinations = operator_to_robot(destinations)
             move_absolute(destinations)
             return True
         except ValueError:
@@ -136,6 +140,7 @@ def handle_command(commands):
     if len(parts) == 3:
         try:
             v_robot = [float(p) for p in parts]
+            v_robot = operator_to_robot(v_robot)
             send_v_robot(v_robot)
             return True
         except ValueError:
@@ -171,7 +176,6 @@ def set_pose(x, y, theta):
 def send_v_robot(v_robot):
     update_pose()
     update_encoders()
-    v_robot = front_offset_180(v_robot)
     v_wheel = inverse_kinematics(v_robot)
     pwm = v_to_pwm(v_wheel)
     send_pwm(pwm)
@@ -215,7 +219,8 @@ def move_absolute(destinations):
         v_robot = p_control(error)
         send_v_robot(v_robot)
         encoder_values = get_encoder_values()
-        print(f"Current Pose: {pose}, Error: {error}")
+        pose_display = robot_to_operator(pose)
+        print(f"Current Pose: {pose_display}, Error: {error}")
         print(f"Encoders: {encoder_values}")
         time.sleep(0.1)
     v_robot = [0.0, 0.0, 0.0]
@@ -236,7 +241,6 @@ def p_control(error):
 def update_pose():
     global pose
     d_robot = calculate_d_robot()
-    d_robot = front_offset_180(d_robot)
     pose = [pose[i] + d_robot[i] for i in range(3)]
 
 def update_encoders():
@@ -265,12 +269,25 @@ def calculate_d_robot():
     d_robot = forward_kinematics(d_wheel)
     return d_robot
 
-def front_offset_180(v_robot):
-    x, y, theta = v_robot
-    x *= -1
-    y *= -1
-    v_robot = [x, y, theta]
-    return v_robot
+def degrees_to_radians(degrees):
+    radians = degrees * math.pi / 180.0
+    return radians
+
+def radians_to_degrees(radians):
+    degrees = radians * 180.0 / math.pi
+    return degrees
+
+def operator_to_robot(_robot):
+    _robot[0] *= -1
+    _robot[1] *= -1
+    _robot[2] = degrees_to_radians(_robot[2])
+    return _robot
+
+def robot_to_operator(_robot):
+    _robot[0] *= -1
+    _robot[1] *= -1
+    _robot[2] = radians_to_degrees(_robot[2])
+    return _robot
 
 if __name__ == "__main__":
     main()
