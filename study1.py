@@ -159,6 +159,7 @@ def get_encoder_values():
         encoder_values_str = response.removeprefix("ENC_DATA:").strip().split(",")
         encoder_values = [int(val) for val in encoder_values_str]
         return encoder_values
+    return None
 
 def get_encoders():
     encoder_values = get_encoder_values()
@@ -225,10 +226,10 @@ def move_absolute(destinations):
             encoder_values = get_encoder_values()
             p1, p2, p3 = robot_to_operate(pose)
             e1, e2, e3 = error
+            time.sleep(0.2)
             print(f"Current Pose: {p1:.3f}, {p2:.3f}, {p3:.3f}")
             print(f"Error: {e1:.3f}, {e2:.3f}, {e3:.3f}")
             print(f"Encoders: {encoder_values}")
-            time.sleep(0.1)
     
     finally:
         v_robot = [0.0, 0.0, 0.0]
