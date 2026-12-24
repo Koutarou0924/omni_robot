@@ -13,6 +13,7 @@ ROBOT_RADIUS = 0.3
 SCALE_PWM = 120.0
 CPR = 631
 ENCODER_INDICES = [0, 1, 2]
+MOVE_TIMEOUT = 10.0
 
 KP = 1.0
 
@@ -206,17 +207,25 @@ def serial_write(payload):
         print(f"Sending error: {e}")
 
 def move_absolute(destinations):
+    start_time = time.monotonic()
+
     while True:
+        if time.monotonic() - start_time > MOVE_TIMEOUT:
+            print("Movement timeout.")
+            break
+
         error = [destinations[i] - pose[i] for i in range(3)]
         if all(abs(e) < 0.01 for e in error):
             break
+
         v_robot = p_control(error)
         send_v_robot(v_robot)
         encoder_values = get_encoder_values()
         pose_display = robot_to_operate(pose)
-        print(f"Current Pose: {pose_display}, Error: {error}")
+        print(f"Current Pose: {pose_display:.3f}, Error: {error:.3f}")
         print(f"Encoders: {encoder_values}")
         time.sleep(0.1)
+        
     v_robot = [0.0, 0.0, 0.0]
     send_v_robot(v_robot)
 
