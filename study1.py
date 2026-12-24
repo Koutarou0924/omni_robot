@@ -47,6 +47,7 @@ def main():
     try:
         while True:
             commands = input("command> ")
+            update_pose()
             if not handle_command(commands):
                 break
     except KeyboardInterrupt:
@@ -103,15 +104,13 @@ def handle_command(commands):
         return True
 
     if commands == "p":
-        update_pose()
-        update_encoders()
-        pose_display = robot_to_operator(pose)
+        pose_display = robot_to_operate(pose)
         print(f"Pose: {pose_display}")
         return True
 
     if commands in KEY_TO_COMMANDS:
-        v_robot = KEY_TO_COMMANDS[commands]
-        v_robot = operator_to_robot(v_robot)
+        v_operate = KEY_TO_COMMANDS[commands]
+        v_robot = operate_to_robot(v_operate)
         send_v_robot(v_robot)
         return True
     
@@ -119,8 +118,8 @@ def handle_command(commands):
 
     if parts[0] == "mr" and len(parts) == 4:
         try:
-            distances = [float(p) for p in parts[1:]]
-            distances = operator_to_robot(distances)
+            distances_operate = [float(p) for p in parts[1:]]
+            distances = operate_to_robot(distances_operate)
             move_relative(distances)
             return True
         except ValueError:
@@ -129,8 +128,8 @@ def handle_command(commands):
 
     if parts[0] == "ma" and len(parts) == 4:
         try:
-            destinations = [float(p) for p in parts[1:]]
-            destinations = operator_to_robot(destinations)
+            destinations_operate = [float(p) for p in parts[1:]]
+            destinations = operate_to_robot(destinations_operate)
             move_absolute(destinations)
             return True
         except ValueError:
@@ -139,8 +138,8 @@ def handle_command(commands):
 
     if len(parts) == 3:
         try:
-            v_robot = [float(p) for p in parts]
-            v_robot = operator_to_robot(v_robot)
+            v_operate = [float(p) for p in parts]
+            v_robot = operate_to_robot(v_operate)
             send_v_robot(v_robot)
             return True
         except ValueError:
@@ -175,14 +174,11 @@ def set_pose(x, y, theta):
 
 def send_v_robot(v_robot):
     update_pose()
-    update_encoders()
     v_wheel = inverse_kinematics(v_robot)
     pwm = v_to_pwm(v_wheel)
     send_pwm(pwm)
 
 def move_relative(distances):
-    update_pose()
-    update_encoders()
     destinations = [pose[i] + distances[i] for i in range(3)]
     move_absolute(destinations)
 
@@ -211,15 +207,13 @@ def serial_write(payload):
 
 def move_absolute(destinations):
     while True:
-        update_pose()
-        update_encoders()
         error = [destinations[i] - pose[i] for i in range(3)]
         if all(abs(e) < 0.01 for e in error):
             break
         v_robot = p_control(error)
         send_v_robot(v_robot)
         encoder_values = get_encoder_values()
-        pose_display = robot_to_operator(pose)
+        pose_display = robot_to_operate(pose)
         print(f"Current Pose: {pose_display}, Error: {error}")
         print(f"Encoders: {encoder_values}")
         time.sleep(0.1)
@@ -242,6 +236,7 @@ def update_pose():
     global pose
     d_robot = calculate_d_robot()
     pose = [pose[i] + d_robot[i] for i in range(3)]
+    update_encoders()
 
 def update_encoders():
     global encoders
@@ -277,17 +272,21 @@ def radians_to_degrees(radians):
     degrees = radians * 180.0 / math.pi
     return degrees
 
-def operator_to_robot(_robot):
-    _robot[0] *= -1
-    _robot[1] *= -1
-    _robot[2] = degrees_to_radians(_robot[2])
+def operate_to_robot(_operate):
+    x, y, theta = _operate
+    x *= -1
+    y *= -1
+    theta = degrees_to_radians(theta)
+    _robot = [x, y, theta]
     return _robot
 
-def robot_to_operator(_robot):
-    _robot[0] *= -1
-    _robot[1] *= -1
-    _robot[2] = radians_to_degrees(_robot[2])
-    return _robot
+def robot_to_operate(_robot):
+    x, y, theta = _robot
+    x *= -1
+    y *= -1
+    theta = radians_to_degrees(theta)
+    _operate = [x, y, theta]
+    return _operate
 
 if __name__ == "__main__":
     main()
