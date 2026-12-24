@@ -236,6 +236,7 @@ def p_control(error):
 def update_pose():
     global pose
     d_robot = calculate_d_robot()
+    d_robot = front_offset_180(d_robot)
     pose = [pose[i] + d_robot[i] for i in range(3)]
 
 def update_encoders():
