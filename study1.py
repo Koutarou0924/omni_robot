@@ -22,8 +22,8 @@ KEY_TO_COMMANDS = {
     "s": (-1.0, 0.0, 0.0),
     "a": (0.0, 1.0, 0.0),
     "d": (0.0, -1.0, 0.0),
-    "z": (0.0, 0.0, 1.0),
-    "c": (0.0, 0.0, -1.0),
+    "z": (0.0, 0.0, 45.0),
+    "c": (0.0, 0.0, -45.0),
     "x": (0.0, 0.0, 0.0)
 }
 
@@ -221,11 +221,13 @@ def move_absolute(destinations):
         v_robot = p_control(error)
         send_v_robot(v_robot)
         encoder_values = get_encoder_values()
-        pose_display = robot_to_operate(pose)
-        print(f"Current Pose: {pose_display:.3f}, Error: {error:.3f}")
+        p1, p2, p3 = robot_to_operate(pose)
+        e1, e2, e3 = error
+        print(f"Current Pose: {p1:.3f}, {p2:.3f}, {p3:.3f}")
+        print(f"Error: {e1:.3f}, {e2:.3f}, {e3:.3f}")
         print(f"Encoders: {encoder_values}")
         time.sleep(0.1)
-        
+
     v_robot = [0.0, 0.0, 0.0]
     send_v_robot(v_robot)
 
