@@ -10,7 +10,7 @@ SERIAL_TIMEOUT = 0.1
 WHEEL_ANGLES = [math.radians(90), math.radians(330), math.radians(210)]
 WHEEL_RADIUS = 0.05
 ROBOT_RADIUS = 0.3
-SCALE_PWM = 255.0
+SCALE_PWM = 120.0
 CPR = 631
 ENCODER_INDICES = [0, 1, 2]
 
@@ -214,6 +214,9 @@ def move_absolute(destinations):
             break
         v_robot = p_control(error)
         send_v_robot(v_robot)
+        encoder_values = get_encoder_values()
+        print(f"Current Pose: {pose}, Error: {error}")
+        print(f"Encoders: {encoder_values}")
         time.sleep(0.1)
     v_robot = [0.0, 0.0, 0.0]
     send_v_robot(v_robot)
