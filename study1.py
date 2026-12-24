@@ -12,6 +12,7 @@ WHEEL_RADIUS = 0.05
 ROBOT_RADIUS = 0.3
 SCALE_PWM = 255.0
 CPR = 631
+ENCODER_INDICES = [0, 1, 2]
 
 KP = 1.0
 
@@ -67,7 +68,18 @@ def serial_connect():
         ser = None
 
 def display_menu():
-    print("test menu")
+    print("\n=== 3輪オムニ制御メニュー ===")
+    print("  w/s/a/d         : 前後・左右平行移動")
+    print("  z/c             : 左/右旋回")
+    print("  x               : 停止")
+    print("  mr,<x>,<y>,<deg>: 相対位置制御（例: r,1.0,0.9,90）")
+    print("  ma,<x>,<y>,<deg>: 絶対位置制御（例: a,1.0,0.5,0）")
+    print("  vx,vy,w         : 速度直接指定（例: 0.3,0,0）")
+    print("  e               : 6エンコーダ値表示")
+    print("  p               : 現在の推定姿勢 (X, Y, theta) 表示")
+    print("  r               : 推定姿勢を (0, 0, 0) にリセット")
+    print("  m               : このメニューを再表示")
+    print("  q               : 終了")
 
 def handle_command(commands):
     if not commands:
@@ -81,8 +93,8 @@ def handle_command(commands):
         return True
 
     if commands == "e":
-        encoders = get_encoders()
-        print(f"Encoders: {encoders}")
+        encoder_values = get_encoder_values()
+        print(f"Encoders: {encoder_values}")
         return True
 
     if commands == "r":
@@ -91,6 +103,8 @@ def handle_command(commands):
         return True
 
     if commands == "p":
+        update_pose()
+        update_encoders()
         print(f"Pose: {pose}")
         return True
 
@@ -101,7 +115,7 @@ def handle_command(commands):
     
     parts = commands.split(",")
 
-    if parts[0] == "r" and len(parts) == 4:
+    if parts[0] == "mr" and len(parts) == 4:
         try:
             distances = [float(p) for p in parts[1:]]
             move_relative(distances)
@@ -110,7 +124,7 @@ def handle_command(commands):
             print("Invalid distance value.")
             return True
 
-    if parts[0] == "a" and len(parts) == 4:
+    if parts[0] == "ma" and len(parts) == 4:
         try:
             destinations = [float(p) for p in parts[1:]]
             move_absolute(destinations)
@@ -131,7 +145,7 @@ def handle_command(commands):
     print(f"Unknown command: {commands}")
     return True
 
-def get_encoders():
+def get_encoder_values():
     payload = "ENC\n"
     serial_write(payload)
     time.sleep(0.2)
@@ -141,6 +155,15 @@ def get_encoders():
         encoder_values = [int(val) for val in encoder_values_str]
         return encoder_values
 
+def get_encoders():
+    encoder_values = get_encoder_values()
+    if encoder_values is not None:
+        encoders = [encoder_values[i] for i in ENCODER_INDICES]
+        return encoders
+    else:
+        encoders = [0, 0, 0]
+        return encoders
+
 def set_pose(x, y, theta):
     global pose
     pose = [x, y, theta]
@@ -148,16 +171,15 @@ def set_pose(x, y, theta):
 def send_v_robot(v_robot):
     update_pose()
     update_encoders()
+    v_robot = front_offset_180(v_robot)
     v_wheel = inverse_kinematics(v_robot)
     pwm = v_to_pwm(v_wheel)
     send_pwm(pwm)
 
 def move_relative(distances):
-    destinations = [
-        pose[0] + distances[0],
-        pose[1] + distances[1],
-        pose[2] + distances[2]
-    ]
+    update_pose()
+    update_encoders()
+    destinations = [pose[i] + distances[i] for i in range(3)]
     move_absolute(destinations)
 
 def inverse_kinematics(v_robot):
@@ -167,8 +189,8 @@ def inverse_kinematics(v_robot):
     return v_wheel
 
 def v_to_pwm(v_wheel):
-    v_max = max(max(abs(v_wheel)), 1.0)
-    pwm = v_wheel / v_max * SCALE_PWM
+    v_max = max(max(abs(v) for v in v_wheel), 1.0)
+    pwm = [v / v_max * SCALE_PWM for v in v_wheel]
     return pwm
 
 def send_pwm(pwm):
@@ -184,17 +206,17 @@ def serial_write(payload):
         print(f"Sending error: {e}")
 
 def move_absolute(destinations):
-    update_pose()
     while True:
+        update_pose()
         update_encoders()
-        error_matrix = np.array(destinations) - np.array(pose)
-        if np.linalg.norm(error_matrix) < 0.01:
+        error = [destinations[i] - pose[i] for i in range(3)]
+        if all(abs(e) < 0.01 for e in error):
             break
-        error = error_matrix.tolist()
         v_robot = p_control(error)
         send_v_robot(v_robot)
         time.sleep(0.1)
-        update_pose()
+    v_robot = [0.0, 0.0, 0.0]
+    send_v_robot(v_robot)
 
 def serial_read():
     response = ser.readline().decode().strip()
@@ -205,15 +227,13 @@ def serial_close():
     ser.close()
 
 def p_control(error):
-    v_robot = KP * error
+    v_robot = [KP * e for e in error]
     return v_robot
 
 def update_pose():
     global pose
-    d_count = calculate_d_count()
-    d_wheel = d_count_to_d_wheel(d_count)
-    d_robot = forward_kinematics(d_wheel)
-    pose += d_robot
+    d_robot = calculate_d_robot()
+    pose = [pose[i] + d_robot[i] for i in range(3)]
 
 def update_encoders():
     global encoders
@@ -227,13 +247,26 @@ def forward_kinematics(d_wheel):
     return d_robot
 
 def d_count_to_d_wheel(d_count):
-    d_wheel = d_count / CPR * 2 * math.pi * WHEEL_RADIUS
+    d_wheel = [dc / CPR * 2 * math.pi * WHEEL_RADIUS for dc in d_count]
     return d_wheel
 
 def calculate_d_count():
     current_encoders = get_encoders()
-    d_count = current_encoders - encoders
+    d_count = [current_encoders[i] - encoders[i] for i in range(3)]
     return d_count
+
+def calculate_d_robot():
+    d_count = calculate_d_count()
+    d_wheel = d_count_to_d_wheel(d_count)
+    d_robot = forward_kinematics(d_wheel)
+    return d_robot
+
+def front_offset_180(v_robot):
+    x, y, theta = v_robot
+    x *= -1
+    y *= -1
+    v_robot = [x, y, theta]
+    return v_robot
 
 if __name__ == "__main__":
     main()
