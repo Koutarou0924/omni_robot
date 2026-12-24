@@ -48,7 +48,6 @@ def main():
     try:
         while True:
             commands = input("command> ")
-            update_pose()
             if not handle_command(commands):
                 break
     except KeyboardInterrupt:
@@ -105,6 +104,7 @@ def handle_command(commands):
         return True
 
     if commands == "p":
+        update_pose()
         pose_display = robot_to_operate(pose)
         print(f"Pose: {pose_display}")
         return True
@@ -174,12 +174,12 @@ def set_pose(x, y, theta):
     pose = [x, y, theta]
 
 def send_v_robot(v_robot):
-    update_pose()
     v_wheel = inverse_kinematics(v_robot)
     pwm = v_to_pwm(v_wheel)
     send_pwm(pwm)
 
 def move_relative(distances):
+    update_pose()
     destinations = [pose[i] + distances[i] for i in range(3)]
     move_absolute(destinations)
 
@@ -209,27 +209,30 @@ def serial_write(payload):
 def move_absolute(destinations):
     start_time = time.monotonic()
 
-    while True:
-        if time.monotonic() - start_time > MOVE_TIMEOUT:
-            print("Movement timeout.")
-            break
+    try:
+        while True:
+            if time.monotonic() - start_time > MOVE_TIMEOUT:
+                print("Movement timeout.")
+                break
 
-        error = [destinations[i] - pose[i] for i in range(3)]
-        if all(abs(e) < 0.01 for e in error):
-            break
+            update_pose()
+            error = [destinations[i] - pose[i] for i in range(3)]
+            if all(abs(e) < 0.01 for e in error):
+                break
 
-        v_robot = p_control(error)
+            v_robot = p_control(error)
+            send_v_robot(v_robot)
+            encoder_values = get_encoder_values()
+            p1, p2, p3 = robot_to_operate(pose)
+            e1, e2, e3 = error
+            print(f"Current Pose: {p1:.3f}, {p2:.3f}, {p3:.3f}")
+            print(f"Error: {e1:.3f}, {e2:.3f}, {e3:.3f}")
+            print(f"Encoders: {encoder_values}")
+            time.sleep(0.1)
+    
+    finally:
+        v_robot = [0.0, 0.0, 0.0]
         send_v_robot(v_robot)
-        encoder_values = get_encoder_values()
-        p1, p2, p3 = robot_to_operate(pose)
-        e1, e2, e3 = error
-        print(f"Current Pose: {p1:.3f}, {p2:.3f}, {p3:.3f}")
-        print(f"Error: {e1:.3f}, {e2:.3f}, {e3:.3f}")
-        print(f"Encoders: {encoder_values}")
-        time.sleep(0.1)
-
-    v_robot = [0.0, 0.0, 0.0]
-    send_v_robot(v_robot)
 
 def serial_read():
     response = ser.readline().decode().strip()
@@ -266,6 +269,8 @@ def d_count_to_d_wheel(d_count):
 
 def calculate_d_count():
     current_encoders = get_encoders()
+    if current_encoders is None or encoders is None:
+        return [0, 0, 0]
     d_count = [current_encoders[i] - encoders[i] for i in range(3)]
     return d_count
 
