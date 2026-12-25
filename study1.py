@@ -153,22 +153,29 @@ def handle_command(commands):
 def get_encoder_values():
     payload = "ENC\n"
     serial_write(payload)
-    time.sleep(0.2)
-    response = serial_read()
-    if response.startswith("ENC_DATA:"):
-        encoder_values_str = response.removeprefix("ENC_DATA:").strip().split(",")
-        encoder_values = [int(val) for val in encoder_values_str]
-        return encoder_values
-    return None
+    time.sleep(0.02)
+    start_time = time.monotonic()
+
+    try:
+        while time.monotonic() - start_time < 0.2:
+            if ser.in_waiting > 0:
+                response = serial_read()
+                if response.startswith("ENC_DATA:"):
+                    encoder_values_str = response.removeprefix("ENC_DATA:").strip().split(",")
+                    encoder_values = [int(val) for val in encoder_values_str]
+                    return encoder_values
+            time.sleep(0.01)
+    except Exception as e:
+        print(f"Error reading encoder values: {e}")
 
 def get_encoders():
     encoder_values = get_encoder_values()
     if encoder_values is not None:
         encoders = [encoder_values[i] for i in ENCODER_INDICES]
         return encoders
-    else:
-        encoders = [0, 0, 0]
-        return encoders
+    
+    encoders = [0, 0, 0]
+    return encoders
 
 def set_pose(x, y, theta):
     global pose
@@ -218,18 +225,17 @@ def move_absolute(destinations):
 
             update_pose()
             error = [destinations[i] - pose[i] for i in range(3)]
+            
             if all(abs(e) < 0.01 for e in error):
                 break
 
             v_robot = p_control(error)
             send_v_robot(v_robot)
-            encoder_values = get_encoder_values()
             p1, p2, p3 = robot_to_operate(pose)
             e1, e2, e3 = error
-            time.sleep(0.2)
             print(f"Current Pose: {p1:.3f}, {p2:.3f}, {p3:.3f}")
             print(f"Error: {e1:.3f}, {e2:.3f}, {e3:.3f}")
-            print(f"Encoders: {encoder_values}")
+            time.sleep(0.03)
     
     finally:
         v_robot = [0.0, 0.0, 0.0]
@@ -271,7 +277,8 @@ def d_count_to_d_wheel(d_count):
 def calculate_d_count():
     current_encoders = get_encoders()
     if current_encoders is None or encoders is None:
-        return [0, 0, 0]
+        d_count = [0, 0, 0]
+        return d_count
     d_count = [current_encoders[i] - encoders[i] for i in range(3)]
     return d_count
 
