@@ -32,13 +32,9 @@ ser = None
 pose = [0.0, 0.0, 0.0]
 encoders = None
 
-def build_inverse_kinematics_matrix(wheel_angles, robot_radius):
-    inverse_kinematics_matrix = np.array(
-        [[math.cos(a), math.sin(a), robot_radius] for a in wheel_angles]
+j = np.array(
+        [[math.cos(a), math.sin(a), ROBOT_RADIUS] for a in WHEEL_ANGLES]
     )
-    return inverse_kinematics_matrix
-
-j = build_inverse_kinematics_matrix(WHEEL_ANGLES, ROBOT_RADIUS)
 
 def main():
     serial_connect()
@@ -67,6 +63,21 @@ def serial_connect():
     except Exception as e:
         print(f"Failed to connect to {SERIAL_PORT}: {e}")
         ser = None
+
+def serial_write(payload):
+    global ser
+    try:
+        ser.write(payload.encode())
+    except Exception as e:
+        print(f"Sending error: {e}")
+
+def serial_read():
+    response = ser.readline().decode().strip()
+    return response
+
+def serial_close():
+    global ser
+    ser.close()
 
 def display_menu():
     print("\n=== 3輪オムニ制御メニュー ===")
@@ -191,29 +202,6 @@ def move_relative(distances):
     destinations = [pose[i] + distances[i] for i in range(3)]
     move_absolute(destinations)
 
-def inverse_kinematics(v_robot):
-    v_robot_matrix = np.array(v_robot)
-    v_wheel_matrix = j @ v_robot_matrix
-    v_wheel = v_wheel_matrix.tolist()
-    return v_wheel
-
-def v_to_pwm(v_wheel):
-    v_max = max(max(abs(v) for v in v_wheel), 1.0)
-    pwm = [v / v_max * SCALE_PWM for v in v_wheel]
-    return pwm
-
-def send_pwm(pwm):
-    p1, p2, p3 = pwm
-    payload = f"{p1},{p2},{p3}\n"
-    serial_write(payload)
-
-def serial_write(payload):
-    global ser
-    try:
-        ser.write(payload.encode())
-    except Exception as e:
-        print(f"Sending error: {e}")
-
 def move_absolute(destinations):
     start_time = time.monotonic()
 
@@ -225,14 +213,14 @@ def move_absolute(destinations):
 
             update_pose()
             error = [destinations[i] - pose[i] for i in range(3)]
-            
-            if all(abs(e) < 0.01 for e in error):
+            e1, e2, e3 = error
+            p1, p2, p3 = robot_to_operate(pose)
+
+            if all(abs(e) < 0.01 for e in [e1, e2]) and abs(e3) < 0.1:
                 break
 
             v_robot = p_control(error)
             send_v_robot(v_robot)
-            p1, p2, p3 = robot_to_operate(pose)
-            e1, e2, e3 = error
             print(f"Current Pose: {p1:.3f}, {p2:.3f}, {p3:.3f}")
             print(f"Error: {e1:.3f}, {e2:.3f}, {e3:.3f}")
             time.sleep(0.03)
@@ -241,13 +229,28 @@ def move_absolute(destinations):
         v_robot = [0.0, 0.0, 0.0]
         send_v_robot(v_robot)
 
-def serial_read():
-    response = ser.readline().decode().strip()
-    return response
+def inverse_kinematics(v_robot):
+    v_robot_matrix = np.array(v_robot)
+    v_wheel_matrix = j @ v_robot_matrix
+    v_wheel = v_wheel_matrix.tolist()
+    return v_wheel
 
-def serial_close():
-    global ser
-    ser.close()
+def forward_kinematics(d_wheel):
+    d_wheel_matrix = np.array(d_wheel)
+    j_inverse = np.linalg.inv(j)
+    d_robot_matrix = j_inverse @ d_wheel_matrix
+    d_robot = d_robot_matrix.tolist()
+    return d_robot
+
+def v_to_pwm(v_wheel):
+    v_max = max(max(abs(v) for v in v_wheel), 1.0)
+    pwm = [v / v_max * SCALE_PWM for v in v_wheel]
+    return pwm
+
+def send_pwm(pwm):
+    p1, p2, p3 = pwm
+    payload = f"{p1},{p2},{p3}\n"
+    serial_write(payload)
 
 def p_control(error):
     v_robot = [KP * e for e in error]
@@ -262,13 +265,6 @@ def update_pose():
 def update_encoders():
     global encoders
     encoders = get_encoders()
-
-def forward_kinematics(d_wheel):
-    d_wheel_matrix = np.array(d_wheel)
-    j_inverse = np.linalg.inv(j)
-    d_robot_matrix = j_inverse @ d_wheel_matrix
-    d_robot = d_robot_matrix.tolist()
-    return d_robot
 
 def d_count_to_d_wheel(d_count):
     d_wheel = [dc / CPR * 2 * math.pi * WHEEL_RADIUS for dc in d_count]
