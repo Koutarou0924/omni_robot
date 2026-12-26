@@ -18,13 +18,13 @@ MOVE_TIMEOUT = 10.0
 KP = 1.0
 
 KEY_TO_COMMANDS = {
-    "w": (1.0, 0.0, 0.0),
-    "s": (-1.0, 0.0, 0.0),
-    "a": (0.0, 1.0, 0.0),
-    "d": (0.0, -1.0, 0.0),
-    "z": (0.0, 0.0, 45.0),
-    "c": (0.0, 0.0, -45.0),
-    "x": (0.0, 0.0, 0.0)
+    "w": [1.0, 0.0, 0.0],
+    "s": [-1.0, 0.0, 0.0],
+    "a": [0.0, 1.0, 0.0],
+    "d": [0.0, -1.0, 0.0],
+    "z": [0.0, 0.0, 45.0],
+    "c": [0.0, 0.0, -45.0],
+    "x": [0.0, 0.0, 0.0]
 }
 
 ser = None
@@ -43,16 +43,19 @@ def main():
 
     try:
         while True:
-            commands = input("command> ")
+            commands = input("\ncommand> ")
+
             if not handle_command(commands):
                 break
+
     except KeyboardInterrupt:
-        print("quitting...")
+        print("Interrupted.")
+
     finally:
         v_robot = [0.0, 0.0, 0.0]
         send_v_robot(v_robot)
         serial_close()
-        print("bye!")
+        print("bye!\n")
 
 def serial_connect():
     global ser
@@ -64,28 +67,38 @@ def serial_connect():
         print(f"Failed to connect to {SERIAL_PORT}: {e}")
         ser = None
 
-def serial_write(payload):
+def serial_write(payload: str):
     global ser
     try:
         ser.write(payload.encode())
     except Exception as e:
-        print(f"Sending error: {e}")
+        print(f"Serial writing error: {e}")
 
 def serial_read():
-    response = ser.readline().decode().strip()
-    return response
+    try:
+        response = ser.readline().decode().strip()
+        return response
+    except Exception as e:
+        print(f"Serial reading error: {e}")
+        return None
 
 def serial_close():
     global ser
-    ser.close()
+
+    try:
+        ser.close()
+        print("Serial closed.")
+
+    except Exception as e:
+        print(f"Serial closing error: {e}")
 
 def display_menu():
     print("\n=== 3輪オムニ制御メニュー ===")
     print("  w/s/a/d         : 前後・左右平行移動")
     print("  z/c             : 左/右旋回")
     print("  x               : 停止")
-    print("  mr,<x>,<y>,<deg>: 相対位置制御（例: r,1.0,0.9,90）")
-    print("  ma,<x>,<y>,<deg>: 絶対位置制御（例: a,1.0,0.5,0）")
+    print("  r,<x>,<y>,<deg> : 相対位置制御（例: r,1.0,0.9,90）")
+    print("  a,<x>,<y>,<deg> : 絶対位置制御（例: a,1.0,0.5,0）")
     print("  vx,vy,w         : 速度直接指定（例: 0.3,0,0）")
     print("  e               : 6エンコーダ値表示")
     print("  p               : 現在の推定姿勢 (X, Y, theta) 表示")
@@ -93,7 +106,7 @@ def display_menu():
     print("  m               : このメニューを再表示")
     print("  q               : 終了")
 
-def handle_command(commands):
+def handle_command(commands: str):
     if not commands:
         return True
 
@@ -128,24 +141,26 @@ def handle_command(commands):
     
     parts = commands.split(",")
 
-    if parts[0] == "mr" and len(parts) == 4:
+    if parts[0] == "r" and len(parts) == 4:
         try:
             distances_operate = [float(p) for p in parts[1:]]
             distances = operate_to_robot(distances_operate)
             move_relative(distances)
             return True
-        except ValueError:
-            print("Invalid distance value.")
+        
+        except Exception as e:
+            print(f"Invalid distance value: {e}")
             return True
 
-    if parts[0] == "ma" and len(parts) == 4:
+    if parts[0] == "a" and len(parts) == 4:
         try:
             destinations_operate = [float(p) for p in parts[1:]]
             destinations = operate_to_robot(destinations_operate)
             move_absolute(destinations)
             return True
-        except ValueError:
-            print("Invalid destination value.")
+        
+        except Exception as e:
+            print(f"Invalid destination value: {e}")
             return True
 
     if len(parts) == 3:
@@ -154,8 +169,9 @@ def handle_command(commands):
             v_robot = operate_to_robot(v_operate)
             send_v_robot(v_robot)
             return True
-        except ValueError:
-            print("Invalid motion command.")
+        
+        except Exception as e:
+            print(f"Invalid motion command: {e}")
             return True
 
     print(f"Unknown command: {commands}")
@@ -171,38 +187,49 @@ def get_encoder_values():
         while time.monotonic() - start_time < 0.2:
             if ser.in_waiting > 0:
                 response = serial_read()
+                
                 if response.startswith("ENC_DATA:"):
                     encoder_values_str = response.removeprefix("ENC_DATA:").strip().split(",")
                     encoder_values = [int(val) for val in encoder_values_str]
                     return encoder_values
+            
             time.sleep(0.01)
+
+        print("Timed out while reading encoder values.")
+        encoder_values = None
+        return encoder_values
+    
     except Exception as e:
         print(f"Error reading encoder values: {e}")
+        encoder_values = None
+        return encoder_values
 
 def get_encoders():
-    encoder_values = get_encoder_values()
-    if encoder_values is not None:
+    try:
+        encoder_values = get_encoder_values()
         encoders = [encoder_values[i] for i in ENCODER_INDICES]
         return encoders
-    
-    encoders = [0, 0, 0]
-    return encoders
 
-def set_pose(x, y, theta):
+    except Exception as e:
+        print(f"Error getting encoders: {e}")
+        encoders = None
+        return encoders
+
+def set_pose(x: float, y: float, theta: float):
     global pose
     pose = [x, y, theta]
 
-def send_v_robot(v_robot):
+def send_v_robot(v_robot: list[float]):
     v_wheel = inverse_kinematics(v_robot)
     pwm = v_to_pwm(v_wheel)
     send_pwm(pwm)
 
-def move_relative(distances):
+def move_relative(distances: list[float]):
     update_pose()
     destinations = [pose[i] + distances[i] for i in range(3)]
     move_absolute(destinations)
 
-def move_absolute(destinations):
+def move_absolute(destinations: list[float]):
     start_time = time.monotonic()
 
     try:
@@ -214,45 +241,50 @@ def move_absolute(destinations):
             update_pose()
             error = [destinations[i] - pose[i] for i in range(3)]
             e1, e2, e3 = error
-            p1, p2, p3 = robot_to_operate(pose)
 
             if all(abs(e) < 0.01 for e in [e1, e2]) and abs(e3) < 0.1:
+                print("Arrived at the destinations.")
                 break
 
             v_robot = p_control(error)
             send_v_robot(v_robot)
+            p1, p2, p3 = robot_to_operate(pose)
+            e1, e2, e3 = robot_to_operate(error)
             print(f"Current Pose: {p1:.3f}, {p2:.3f}, {p3:.3f}")
             print(f"Error: {e1:.3f}, {e2:.3f}, {e3:.3f}")
             time.sleep(0.03)
+
+    except KeyboardInterrupt:
+        print("Interrupted.")
     
     finally:
         v_robot = [0.0, 0.0, 0.0]
         send_v_robot(v_robot)
 
-def inverse_kinematics(v_robot):
+def inverse_kinematics(v_robot: list[float]) -> list[float]:
     v_robot_matrix = np.array(v_robot)
     v_wheel_matrix = j @ v_robot_matrix
     v_wheel = v_wheel_matrix.tolist()
     return v_wheel
 
-def forward_kinematics(d_wheel):
+def forward_kinematics(d_wheel: list[float]) -> list[float]:
     d_wheel_matrix = np.array(d_wheel)
     j_inverse = np.linalg.inv(j)
     d_robot_matrix = j_inverse @ d_wheel_matrix
     d_robot = d_robot_matrix.tolist()
     return d_robot
 
-def v_to_pwm(v_wheel):
+def v_to_pwm(v_wheel: list[float]):
     v_max = max(max(abs(v) for v in v_wheel), 1.0)
     pwm = [v / v_max * SCALE_PWM for v in v_wheel]
     return pwm
 
-def send_pwm(pwm):
+def send_pwm(pwm: list[float]):
     p1, p2, p3 = pwm
     payload = f"{p1},{p2},{p3}\n"
     serial_write(payload)
 
-def p_control(error):
+def p_control(error: list[float]):
     v_robot = [KP * e for e in error]
     return v_robot
 
@@ -260,23 +292,28 @@ def update_pose():
     global pose
     d_robot = calculate_d_robot()
     pose = [pose[i] + d_robot[i] for i in range(3)]
-    update_encoders()
 
 def update_encoders():
     global encoders
     encoders = get_encoders()
 
-def d_count_to_d_wheel(d_count):
+def d_count_to_d_wheel(d_count: list[int]):
     d_wheel = [dc / CPR * 2 * math.pi * WHEEL_RADIUS for dc in d_count]
     return d_wheel
 
 def calculate_d_count():
+    global encoders
     current_encoders = get_encoders()
-    if current_encoders is None or encoders is None:
+
+    try:
+        d_count = [current_encoders[i] - encoders[i] for i in range(3)]
+        encoders = current_encoders
+        return d_count
+
+    except Exception as e:
+        print(f"Error calculating d_count: {e}")
         d_count = [0, 0, 0]
         return d_count
-    d_count = [current_encoders[i] - encoders[i] for i in range(3)]
-    return d_count
 
 def calculate_d_robot():
     d_count = calculate_d_count()
@@ -292,7 +329,7 @@ def radians_to_degrees(radians):
     degrees = radians * 180.0 / math.pi
     return degrees
 
-def operate_to_robot(_operate):
+def operate_to_robot(_operate: list):
     x, y, theta = _operate
     x *= -1
     y *= -1
@@ -300,7 +337,7 @@ def operate_to_robot(_operate):
     _robot = [x, y, theta]
     return _robot
 
-def robot_to_operate(_robot):
+def robot_to_operate(_robot: list):
     x, y, theta = _robot
     x *= -1
     y *= -1
